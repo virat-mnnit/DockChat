@@ -22,6 +22,7 @@ export async function createApp(overrides: { ai?: AiProvider } = {}) {
     const realtime = createRealtime(store, limiter, overrides.ai ?? createProvider());
 
     const app = express();
+    app.set('trust proxy', config.TRUST_PROXY);
     app.use(helmet({
         crossOriginEmbedderPolicy: { policy: 'credentialless' }, // isolation for WebContainers; previews may load CDN assets
         strictTransportSecurity: config.production,

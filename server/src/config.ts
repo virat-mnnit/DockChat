@@ -11,6 +11,8 @@ const env = z.object({
     NODE_ENV: z.preprocess(blank, z.enum(['development', 'production', 'test']).default('development')),
     PORT: z.preprocess(blank, z.coerce.number().int().default(4000)),
     HOST: z.preprocess(blank, z.string().default('127.0.0.1')),
+    // Proxies in front of the server. Wrong values let visitors share or fake the address used for rate limits.
+    TRUST_PROXY: z.preprocess(blank, z.coerce.number().int().min(0).default(0)),
     MONGODB_URI: optional,
     REDIS_URL: optional,
     GEMINI_API_KEY: optional,

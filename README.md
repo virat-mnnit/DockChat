@@ -270,6 +270,19 @@ Copy `server/.env.example` to `server/.env`, fill in what you have and restart. 
 | `npm run build` | Build the web app |
 | `npm start` | Serve API and built app on one port. For production set `NODE_ENV=production`, `JWT_SECRET` and `HOST` |
 
+## Deploy
+
+The server needs a host that keeps one Node.js process running, because chat, AI runs and calls use live connections. On Render, create a web service with:
+
+| Setting | Value |
+|---|---|
+| Build command | `npm ci --include=dev && npm run build` |
+| Start command | `npm start` |
+| Health check path | `/api/health` |
+| Environment | `NODE_ENV=production`, `HOST=0.0.0.0`, `NODE_VERSION`, `TRUST_PROXY`, `JWT_SECRET`, `MONGODB_URI`, `REDIS_URL`, `GEMINI_API_KEY` |
+
+Run one instance only. MongoDB Atlas must allow connections from the host.
+
 See `docs/PLAN.md` for design decisions.
 
 ## Limits
