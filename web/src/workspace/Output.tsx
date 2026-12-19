@@ -75,7 +75,7 @@ export const Output = memo(function Output({ files }: { files: ProjectFile[] }) 
     const busy = status !== 'idle';
     return (
         <section aria-label="Preview" className="flex h-full min-h-0 flex-col">
-            <div className="flex items-center gap-2 border-b border-line px-3 py-1">
+            <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
                 <span className="mr-auto text-xs text-muted" aria-live="polite">{busy ? `${status}…` : 'Not running'}</span>
                 <Button variant="ok" onClick={start} disabled={status === 'starting' || status === 'installing'}><Play size={14} /> {status === 'running' ? 'Restart' : 'Run'}</Button>
                 {busy && <Button variant="outline" onClick={stop}><Square size={13} /> Stop</Button>}
@@ -85,7 +85,8 @@ export const Output = memo(function Output({ files }: { files: ProjectFile[] }) 
                     ? <iframe title="App preview" src={url} className="size-full bg-white" />
                     : <EmptyState icon={<Monitor size={22} />} title="No preview yet">Press Run to start the project in your browser.</EmptyState>}
             </div>
-            <pre ref={terminal} aria-label="Terminal output" className="h-40 shrink-0 overflow-auto border-t border-line bg-black p-2 font-mono text-xs whitespace-pre-wrap text-slate-200">{log || 'Terminal'}</pre>
+            {/* The terminal appears only once there is something to show. */}
+            <pre ref={terminal} aria-label="Terminal output" className={`h-40 shrink-0 overflow-auto border-t border-line bg-surface p-3 font-mono text-xs whitespace-pre-wrap text-muted ${log ? '' : 'hidden'}`}>{log}</pre>
         </section>
     );
 });

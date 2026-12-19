@@ -98,8 +98,9 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
 
             let notice: string | undefined;
             const mention = /(^|\s)@ai\b/i;
-            const prompt = mention.test(text) ? text.replace(/@ai\b/gi, '').trim() : '';
-            if (prompt) {
+            if (mention.test(text)) {
+                // A bare "@ai" still gets an answer.
+                const prompt = text.replace(/@ai\b/gi, '').trim() || 'Greet the team briefly and say how you can help.';
                 try {
                     await limiter.consume(`ai:${userId}`, 10, 60);
                     if (runs.has(projectId)) notice = 'The AI is already working in this project.';

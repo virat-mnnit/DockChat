@@ -4,7 +4,7 @@ import '@fontsource/ibm-plex-sans/600.css';
 import '@fontsource/jetbrains-mono/400.css';
 import './index.css';
 import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Skeleton, ToastProvider } from './components/ui.tsx';
 import { AuthProvider, useAuth } from './lib/auth.tsx';
@@ -24,7 +24,11 @@ function Private({ children }: { children: ReactNode }) {
     return user ? children : <Navigate to="/login" replace state={{ from: location.pathname }} />;
 }
 
-createRoot(document.getElementById('root')!).render(
+// Hot reload can run this module again; the page must still have only one React root.
+const root: Root = import.meta.hot?.data.root ?? createRoot(document.getElementById('root')!);
+if (import.meta.hot) import.meta.hot.data.root = root;
+
+root.render(
     <StrictMode>
         <ToastProvider>
             <AuthProvider>

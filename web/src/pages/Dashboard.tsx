@@ -38,7 +38,7 @@ export function Dashboard() {
 
     return (
         <div className="min-h-full">
-            <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-2">
+            <header className="flex items-center justify-between border-b border-line px-4 py-2">
                 <Logo />
                 <UserMenu />
             </header>
@@ -66,7 +66,7 @@ export function Dashboard() {
                     <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {visible.map(p => (
                             <li key={p.id}>
-                                <Link to={`/projects/${p.id}`} className="block rounded-xl border border-line bg-surface p-5 transition hover:border-accent">
+                                <Link to={`/projects/${p.id}`} className="block rounded-xl border border-line p-5 transition hover:bg-surface">
                                     <h2 className="truncate font-semibold">{p.name}</h2>
                                     <p className="mt-3 flex items-center gap-2 text-sm text-muted">
                                         <Users size={14} aria-hidden /> {p.memberCount} {p.memberCount === 1 ? 'member' : 'members'}

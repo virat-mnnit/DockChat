@@ -106,6 +106,10 @@ it('saves messages once, streams AI, and applies proposals only when accepted', 
     expect((await call(`${base}/files`, { token: owner.token, method: 'PUT', body: stale })).status).toBe(409);
     expect((await call(`${base}/messages`, { token: owner.token })).data.map((m: { seq: number }) => m.seq)).toEqual([1, 2]);
 
+    const greeting = next(socket, 'message:new');
+    await emit(socket, 'message:send', { projectId: project.id, clientId: 'm-bare', text: '@AI' });
+    expect((await greeting).kind).toBe('ai');
+
     const ended = next(socket, 'ai:end');
     await emit(socket, 'message:send', { projectId: project.id, clientId: 'm2', text: '@ai __fail__' });
     expect((await ended).error).toBeTruthy();

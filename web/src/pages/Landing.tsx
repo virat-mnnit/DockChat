@@ -25,7 +25,7 @@ export function Landing() {
                 <h1 className="mx-auto max-w-2xl text-4xl font-semibold tracking-tight sm:text-5xl">Chat, code and run it, in one dock.</h1>
                 <p className="mx-auto mt-4 max-w-xl text-lg text-muted">A shared workspace where your team and an AI assistant turn a conversation into a running app.</p>
                 <div className="mt-8 flex justify-center gap-3">
-                    <Link to={user ? '/projects' : '/register'} className={`${cta} bg-accent text-white`}>{user ? 'Open your projects' : 'Get started'}</Link>
+                    <Link to={user ? '/projects' : '/register'} className={`${cta} bg-fg text-bg`}>{user ? 'Open your projects' : 'Get started'}</Link>
                 </div>
                 <ul className="mt-16 grid gap-4 text-left sm:grid-cols-3">
                     {features.map(({ icon: Icon, title, text }) => (

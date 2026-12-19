@@ -66,16 +66,16 @@ export const CodePanel = memo(function CodePanel({ projectId, files, canEdit, re
 
     return (
         <section aria-label="Code" className="flex h-full min-h-0">
-            <nav aria-label="Files" className="flex w-44 shrink-0 flex-col border-r border-line bg-surface">
+            <nav aria-label="Files" className="flex w-44 shrink-0 flex-col border-r border-line px-1.5">
                 <div className="flex items-center justify-between px-2 py-1">
-                    <span className="text-xs font-medium uppercase tracking-wide text-muted">Files</span>
+                    <span className="text-xs text-muted">Files</span>
                     {canEdit && <Button variant="ghost" onClick={() => setAdding(true)} aria-label="New file"><FilePlus size={15} /></Button>}
                 </div>
                 <ul className="min-h-0 flex-1 overflow-auto">
                     {files.map(f => (
                         <li key={f.path}>
                             <button type="button" onClick={() => setSelected(f.path)} title={f.path}
-                                className={`flex w-full items-center gap-2 px-2 py-1.5 text-left font-mono text-xs hover:bg-raised ${f.path === file?.path ? 'bg-raised' : ''}`}>
+                                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-xs hover:bg-raised ${f.path === file?.path ? 'bg-raised text-fg' : 'text-muted'}`}>
                                 <FileCode size={13} className="shrink-0 text-muted" aria-hidden />
                                 <span className="truncate">{f.path}</span>
                                 {drafts[f.path] && <span aria-label="unsaved" className="ml-auto size-2 shrink-0 rounded-full bg-accent" />}

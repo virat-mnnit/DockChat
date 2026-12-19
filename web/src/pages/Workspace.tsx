@@ -1,4 +1,4 @@
-import { ArrowLeft, Users } from 'lucide-react';
+import { ArrowLeft, PanelRight, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button, Skeleton, UserMenu } from '../components/ui.tsx';
@@ -20,23 +20,26 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     const state = useProject(projectId);
     const [tab, setTab] = useState<(typeof tabs)[number]>('Chat');
     const [showMembers, setShowMembers] = useState(false);
+    const [preview, setPreview] = useState(false);
     const { project } = state;
 
     if (!project) return <div className="space-y-3 p-4"><Skeleton className="h-12" /><Skeleton className="h-96" /></div>;
 
     // Panels stay mounted when hidden, so a running app and unsaved edits survive tab changes.
-    const panel = (name: (typeof tabs)[number], extra: string) => `min-h-0 min-w-0 ${tab === name ? 'block' : 'hidden'} lg:block ${extra}`;
+    const panel = (name: (typeof tabs)[number], extra: string, onDesktop = true) =>
+        `min-h-0 min-w-0 ${tab === name ? 'block' : 'hidden'} ${onDesktop ? 'lg:block' : 'lg:hidden'} ${extra}`;
 
     return (
         <div className="flex h-full flex-col">
-            <header className="flex items-center gap-2 border-b border-line bg-surface px-3 py-1.5">
+            <header className="flex items-center gap-2 border-b border-line px-3 py-1.5">
                 <Link to="/projects" aria-label="Back to projects" className="rounded-lg p-2 text-muted hover:bg-raised"><ArrowLeft size={17} /></Link>
-                <h1 className="truncate font-semibold">{project.name}</h1>
+                <h1 className="truncate text-sm font-medium">{project.name}</h1>
                 <span role="status" className={`size-2 rounded-full ${state.connected ? 'bg-ok' : 'bg-danger'}`} title={state.connected ? 'Connected' : 'Reconnecting'}>
                     <span className="sr-only">{state.connected ? 'Connected' : 'Reconnecting'}</span>
                 </span>
                 <div className="ml-auto flex items-center gap-1">
-                    <Button variant="outline" onClick={() => setShowMembers(true)}><Users size={15} /> {project.members.length}<span className="sr-only">members</span></Button>
+                    <Button variant="ghost" className="max-lg:hidden" aria-pressed={preview} onClick={() => setPreview(v => !v)}><PanelRight size={15} /> Preview</Button>
+                    <Button variant="ghost" onClick={() => setShowMembers(true)}><Users size={15} /> {project.members.length}<span className="sr-only">members</span></Button>
                     <UserMenu />
                 </div>
             </header>
@@ -46,10 +49,10 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                         className={`min-h-11 text-sm font-medium ${tab === name ? 'border-b-2 border-accent' : 'text-muted'}`}>{name}</button>
                 ))}
             </nav>
-            <main className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 lg:grid-cols-[22rem_minmax(0,1fr)_minmax(0,0.8fr)]">
+            <main className={`grid min-h-0 flex-1 grid-cols-1 grid-rows-1 ${preview ? 'lg:grid-cols-[24rem_minmax(0,1fr)_minmax(0,0.8fr)]' : 'lg:grid-cols-[24rem_minmax(0,1fr)]'}`}>
                 <div className={panel('Chat', 'border-line lg:border-r')}><Chat state={state} /></div>
-                <div className={panel('Code', 'border-line lg:border-r')}><CodePanel projectId={projectId} files={state.files} canEdit={state.canEdit} reload={state.loadFiles} /></div>
-                <div className={panel('Preview', '')}><Output files={state.files} /></div>
+                <div className={panel('Code', preview ? 'border-line lg:border-r' : '')}><CodePanel projectId={projectId} files={state.files} canEdit={state.canEdit} reload={state.loadFiles} /></div>
+                <div className={panel('Preview', '', preview)}><Output files={state.files} /></div>
             </main>
             <Members project={project} open={showMembers} onClose={() => setShowMembers(false)} onChange={state.loadProject} />
         </div>

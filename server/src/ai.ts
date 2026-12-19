@@ -41,7 +41,7 @@ const mock: AiProvider = async function* ({ prompt, signal }) {
     const pkg = `{\n  "name": "demo",\n  "type": "module",\n  "scripts": { "start": "node index.js" }\n}\n`;
     const reply = /server|app|express|api/i.test(prompt)
         ? `This is the **mock AI** (no Gemini key set). Here is a small web server:\n\n<<<FILE index.js>>>\n${server}<<<END>>>\n<<<FILE package.json>>>\n${pkg}<<<END>>>\n\nAccept the changes, then press Run.`
-        : 'This is the **mock AI** (no Gemini key set). Ask me to create a server to see file suggestions.';
+        : 'Hi! I am the **mock AI** because no Gemini key is set, so my answers are canned. Try `@ai create a server` to see file suggestions.';
     for (let i = 0; i < reply.length; i += 24) {
         if (signal.aborted) return;
         await new Promise(resolve => setTimeout(resolve, 15));

@@ -13,6 +13,19 @@ interface Data {
     files: (ProjectFile & { projectId: string })[];
 }
 
+/** Windows antivirus and indexers can hold a file for a moment, which makes rename fail. */
+function replace(from: string, to: string) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return renameSync(from, to);
+        } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code ?? '';
+            if (attempt === 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(code)) throw error;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+        }
+    }
+}
+
 /** In-process store for local use and tests. Persists to a JSON file when a path is given. */
 export function memoryStore(file: string): Store {
     let data: Data = { users: [], sessions: [], projects: [], messages: [], files: [] };
@@ -28,7 +41,7 @@ export function memoryStore(file: string): Store {
         if (!file) return;
         mkdirSync(dirname(file), { recursive: true });
         writeFileSync(`${file}.tmp`, JSON.stringify(data));
-        renameSync(`${file}.tmp`, file);
+        replace(`${file}.tmp`, file);
     };
     const copy = <T>(value: T): T => structuredClone(value);
     const findProject = (id: string) => data.projects.find(p => p.id === id);

@@ -4,10 +4,10 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth.tsx';
 
 const variants = {
-    primary: 'bg-accent text-white hover:brightness-110',
+    primary: 'bg-fg text-bg hover:opacity-85',
     ghost: 'text-muted hover:bg-raised hover:text-fg',
     outline: 'border border-line text-fg hover:bg-raised',
-    ok: 'bg-ok text-slate-950 hover:brightness-110',
+    ok: 'bg-fg text-bg hover:opacity-85',
     danger: 'text-danger hover:bg-raised',
 };
 
@@ -82,7 +82,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export const Logo = () => (
     <Link to="/" className="flex items-center gap-2 font-semibold">
-        <span aria-hidden className="grid size-7 place-items-center rounded-lg bg-accent font-mono text-sm text-white">D</span>
+        <span aria-hidden className="grid size-6 place-items-center rounded-md bg-fg font-mono text-xs text-bg">D</span>
         DockChat
     </Link>
 );
