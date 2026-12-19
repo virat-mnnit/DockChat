@@ -12,7 +12,8 @@ const env = z.object({
     MONGODB_URI: optional,
     REDIS_URL: optional,
     GEMINI_API_KEY: optional,
-    GEMINI_MODEL: z.preprocess(blank, z.string().default('gemini-3.8-flash')),
+    GEMINI_MODEL: z.preprocess(blank, z.string().default('gemini-3.6-flash')),
+    GEMINI_FALLBACK_MODEL: z.preprocess(blank, z.string().default('gemini-3.5-flash-lite')),
     JWT_SECRET: z.preprocess(blank, z.string().min(32).optional()),
     DATA_FILE: z.string().optional(),
 }).parse(process.env);

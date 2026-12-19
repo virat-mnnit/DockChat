@@ -3,14 +3,16 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import type { Ack } from '../../shared/contract.ts';
-import { parseReply, type AiProvider } from './ai.ts';
+import { isBusy, parseReply, type AiProvider } from './ai.ts';
 import { identify } from './auth.ts';
 import { AppError } from './errors.ts';
 import type { Limiter } from './limiter.ts';
 import { authorize, type Notify } from './projects.ts';
 import type { Store } from './store/types.ts';
 
-const AI_TIMEOUT_MS = 90_000;
+const AI_TIMEOUT_MS = 180_000;
+const TIMED_OUT = 'timeout';
+const stopReason = (signal: AbortSignal) => (signal.reason === TIMED_OUT ? 'The AI took too long. Try a smaller request.' : 'Stopped');
 const room = (projectId: string) => `project:${projectId}`;
 
 export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
@@ -46,7 +48,7 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
     }
 
     async function runAi(projectId: string, prompt: string, abort: AbortController) {
-        const timeout = setTimeout(() => abort.abort(), AI_TIMEOUT_MS);
+        const timeout = setTimeout(() => abort.abort(TIMED_OUT), AI_TIMEOUT_MS);
         const runId = randomUUID();
         io.to(room(projectId)).emit('ai:start', { runId });
         let reply = '';
@@ -59,7 +61,7 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
                 if (reply.length > 1_000_000) throw new Error('Reply too large');
                 io.to(room(projectId)).emit('ai:chunk', { runId, text: chunk });
             }
-            if (abort.signal.aborted) failure = 'Stopped';
+            if (abort.signal.aborted) failure = stopReason(abort.signal);
             else {
                 const parsed = parseReply(reply);
                 const versions = new Map(files.map(f => [f.path, f.version]));
@@ -71,7 +73,7 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
             }
         } catch (error) {
             console.error('AI run failed:', (error as Error).message);
-            failure = abort.signal.aborted ? 'Stopped' : 'The AI request failed. Please try again.';
+            failure = abort.signal.aborted ? stopReason(abort.signal) : isBusy(error) ? 'Gemini is busy right now. Try again in a minute.' : 'The AI request failed. Please try again.';
         } finally {
             clearTimeout(timeout);
             runs.delete(projectId);

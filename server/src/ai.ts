@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { Message, ProjectFile } from '../../shared/contract.ts';
 import { config } from './config.ts';
 import { filePath, MAX_FILE } from './projects.ts';
@@ -24,15 +24,35 @@ function buildPrompt({ prompt, history, files }: AiRequest) {
     return `Project files:\n${context || '(none)'}\n\nRecent chat:\n${chat}\n\nRequest: ${prompt}`;
 }
 
+/** Overload and rate-limit responses, which another attempt or model can get past. */
+export const isBusy = (error: unknown) => [429, 500, 503].includes((error as { status?: number }).status ?? 0);
+
 const gemini = (apiKey: string): AiProvider => {
     const client = new GoogleGenAI({ apiKey });
+    const models = [config.GEMINI_MODEL, config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL];
     return async function* (request) {
-        const stream = await client.models.generateContentStream({
-            model: config.GEMINI_MODEL,
-            contents: buildPrompt(request),
-            config: { systemInstruction: SYSTEM, temperature: 0.4, abortSignal: request.signal },
-        });
-        for await (const chunk of stream) if (chunk.text) yield chunk.text;
+        for (const [attempt, model] of models.entries()) {
+            let started = false;
+            try {
+                const stream = await client.models.generateContentStream({
+                    model,
+                    contents: buildPrompt(request),
+                    // Low thinking keeps the wait for the first words short.
+                    config: { systemInstruction: SYSTEM, temperature: 0.4, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, abortSignal: request.signal },
+                });
+                for await (const chunk of stream) {
+                    if (!chunk.text) continue;
+                    started = true;
+                    yield chunk.text;
+                }
+                return;
+            } catch (error) {
+                // Once text has been shown, retrying would repeat it.
+                if (started || request.signal.aborted || !isBusy(error) || attempt === models.length - 1) throw error;
+                console.warn(`Gemini ${model} is busy, retrying`);
+                await new Promise(resolve => setTimeout(resolve, 1500));
+            }
+        }
     };
 };
 
