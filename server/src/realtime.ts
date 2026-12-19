@@ -1,0 +1,148 @@
+import { randomUUID } from 'node:crypto';
+import type { Server as HttpServer } from 'node:http';
+import { Server, type Socket } from 'socket.io';
+import { z } from 'zod';
+import type { Ack } from '../../shared/contract.ts';
+import { parseReply, type AiProvider } from './ai.ts';
+import { identify } from './auth.ts';
+import { AppError } from './errors.ts';
+import type { Limiter } from './limiter.ts';
+import { authorize, type Notify } from './projects.ts';
+import type { Store } from './store/types.ts';
+
+const AI_TIMEOUT_MS = 90_000;
+const room = (projectId: string) => `project:${projectId}`;
+
+export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
+    const io = new Server({ maxHttpBufferSize: 64_000, serveClient: false });
+    const runs = new Map<string, AbortController>(); // one AI run per project
+
+    io.use(async (socket, next) => {
+        try {
+            socket.data.auth = await identify(store, socket.handshake.auth?.token);
+            next();
+        } catch {
+            next(new Error('unauthorized'));
+        }
+    });
+
+    /** Wraps an event handler with session check, validation and error replies, so no input can crash the server. */
+    function on<S extends z.ZodType>(socket: Socket, event: string, schema: S, handler: (input: z.infer<S>, userId: string) => Promise<unknown>) {
+        socket.on(event, async (payload: unknown, ack: unknown) => {
+            const reply: Ack<unknown> = typeof ack === 'function' ? (ack as Ack<unknown>) : () => {};
+            try {
+                const { userId, sessionId } = socket.data.auth;
+                if (!(await store.session(sessionId))) {
+                    socket.disconnect(true);
+                    return;
+                }
+                reply({ ok: true, data: await handler(schema.parse(payload), userId) });
+            } catch (error) {
+                const invalid = error instanceof z.ZodError;
+                if (!invalid && !(error instanceof AppError)) console.error(`${event}:`, error);
+                reply({ ok: false, error: error instanceof AppError ? error.message : invalid ? 'Invalid request' : 'Something went wrong' });
+            }
+        });
+    }
+
+    async function runAi(projectId: string, prompt: string, abort: AbortController) {
+        const timeout = setTimeout(() => abort.abort(), AI_TIMEOUT_MS);
+        const runId = randomUUID();
+        io.to(room(projectId)).emit('ai:start', { runId });
+        let reply = '';
+        let failure: string | undefined;
+        try {
+            const [history, files] = await Promise.all([store.messages(projectId, { limit: 13 }), store.files(projectId)]);
+            for await (const chunk of ai({ prompt, history: history.slice(0, -1), files, signal: abort.signal })) {
+                if (abort.signal.aborted) break;
+                reply += chunk;
+                if (reply.length > 1_000_000) throw new Error('Reply too large');
+                io.to(room(projectId)).emit('ai:chunk', { runId, text: chunk });
+            }
+            if (abort.signal.aborted) failure = 'Stopped';
+            else {
+                const parsed = parseReply(reply);
+                const versions = new Map(files.map(f => [f.path, f.version]));
+                const { message } = await store.addMessage(projectId, {
+                    kind: 'ai', senderId: 'ai', senderName: 'DockChat AI', clientId: runId, text: parsed.text,
+                    ...(parsed.files.length > 0 && { proposal: { status: 'pending' as const, files: parsed.files.map(f => ({ ...f, baseVersion: versions.get(f.path) ?? 0 })) } }),
+                });
+                io.to(room(projectId)).emit('message:new', message);
+            }
+        } catch (error) {
+            console.error('AI run failed:', (error as Error).message);
+            failure = abort.signal.aborted ? 'Stopped' : 'The AI request failed. Please try again.';
+        } finally {
+            clearTimeout(timeout);
+            runs.delete(projectId);
+            io.to(room(projectId)).emit('ai:end', { runId, error: failure });
+        }
+    }
+
+    const id = z.string().min(1).max(64);
+
+    io.on('connection', socket => {
+        on(socket, 'project:join', z.object({ projectId: id, after: z.number().int().min(0).optional() }), async ({ projectId, after }, userId) => {
+            await authorize(store, projectId, userId);
+            await socket.join(room(projectId));
+            return { messages: await store.messages(projectId, { after, limit: after === undefined ? 50 : 500 }), aiRunning: runs.has(projectId) };
+        });
+
+        on(socket, 'message:send', z.object({ projectId: id, clientId: id, text: z.string().trim().min(1).max(4000) }), async ({ projectId, clientId, text }, userId) => {
+            await limiter.consume(`msg:${userId}`, 60, 60);
+            await authorize(store, projectId, userId, 'editor');
+            const [user] = await store.usersByIds([userId]);
+            const { message, duplicate } = await store.addMessage(projectId, { kind: 'user', senderId: userId, senderName: user!.name, clientId, text });
+            if (duplicate) return { message };
+            socket.to(room(projectId)).emit('message:new', message);
+
+            let notice: string | undefined;
+            const mention = /(^|\s)@ai\b/i;
+            const prompt = mention.test(text) ? text.replace(/@ai\b/gi, '').trim() : '';
+            if (prompt) {
+                try {
+                    await limiter.consume(`ai:${userId}`, 10, 60);
+                    if (runs.has(projectId)) notice = 'The AI is already working in this project.';
+                    else {
+                        // Claimed synchronously so two requests cannot both start a run.
+                        const abort = new AbortController();
+                        runs.set(projectId, abort);
+                        void runAi(projectId, prompt, abort);
+                    }
+                } catch (error) {
+                    notice = (error as Error).message;
+                }
+            }
+            return { message, notice };
+        });
+
+        on(socket, 'ai:cancel', z.object({ projectId: id }), async ({ projectId }, userId) => {
+            await authorize(store, projectId, userId, 'editor');
+            runs.get(projectId)?.abort();
+        });
+    });
+
+    const notify: Notify = {
+        filesChanged: projectId => void io.to(room(projectId)).emit('files:changed'),
+        async messageChanged(projectId, messageId) {
+            io.to(room(projectId)).emit('message:update', await store.message(projectId, messageId));
+        },
+        membersChanged(projectId, removedUserId) {
+            io.to(room(projectId)).emit('members:changed');
+            if (!removedUserId) return;
+            // Removed members must stop receiving room events immediately.
+            for (const socket of io.sockets.sockets.values()) {
+                if (socket.data.auth.userId === removedUserId) void socket.leave(room(projectId));
+            }
+        },
+    };
+
+    return {
+        notify,
+        attach: (server: HttpServer) => io.attach(server),
+        async close() {
+            for (const run of runs.values()) run.abort();
+            await io.close();
+        },
+    };
+}
