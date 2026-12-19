@@ -1,0 +1,13 @@
+{
+  "name": "dockchat",
+  "private": true,
+  "scripts": {
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
+    "lint": "node scripts/lint.mjs",
+    "test": "npm --prefix backend test",
+    "build": "npm --prefix frontend run build",
+    "check:case": "node scripts/check-import-case.mjs",
+    "dev:backend": "npm --prefix backend run dev:mock",
+    "dev:frontend": "npm --prefix frontend run dev"
+  }
+}
