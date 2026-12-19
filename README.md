@@ -279,7 +279,7 @@ The server needs a host that keeps one Node.js process running, because chat, AI
 | Build command | `npm ci --include=dev && npm run build` |
 | Start command | `npm start` |
 | Health check path | `/api/health` |
-| Environment | `NODE_ENV=production`, `HOST=0.0.0.0`, `NODE_VERSION`, `TRUST_PROXY`, `JWT_SECRET`, `MONGODB_URI`, `REDIS_URL`, `GEMINI_API_KEY` |
+| Environment | `NODE_ENV=production`, `HOST=0.0.0.0`, `NODE_VERSION`, `TRUST_PROXY=3`, `JWT_SECRET`, `MONGODB_URI`, `REDIS_URL`, `GEMINI_API_KEY` |
 
 Run one instance only. MongoDB Atlas must allow connections from the host.
 
