@@ -42,7 +42,7 @@ function ProposalCard({ message, files, canEdit }: { message: Message; files: Pr
             {proposal.files.map(f => (
                 <details key={f.path}>
                     <summary className="cursor-pointer font-mono text-xs">
-                        {f.path} <span className="text-muted">{f.baseVersion === 0 ? 'new' : 'modified'}</span>
+                        {f.path} <span className={f.deleted ? 'text-danger' : 'text-muted'}>{f.deleted ? 'delete' : f.baseVersion === 0 ? 'new' : 'modified'}</span>
                     </summary>
                     {proposal.status === 'pending'
                         ? <Diff before={files.find(x => x.path === f.path)?.content ?? ''} after={f.content} />

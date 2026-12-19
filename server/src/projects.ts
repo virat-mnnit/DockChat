@@ -123,7 +123,10 @@ export function projectRoutes(store: Store, notify: Notify) {
             throw conflict('This suggestion was already handled');
         }
         if (action === 'accept') {
-            for (const f of message.proposal.files) await store.writeFile(project.id, f.path, f.content, f.baseVersion);
+            for (const f of message.proposal.files) {
+                if (f.deleted) await store.deleteFile(project.id, f.path);
+                else await store.writeFile(project.id, f.path, f.content, f.baseVersion);
+            }
             notify.filesChanged(project.id);
         }
         await notify.messageChanged(project.id, message.id);

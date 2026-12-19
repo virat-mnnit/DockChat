@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { FunctionCallingConfigMode, GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { config } from './config.ts';
 import { filePath, MAX_FILE } from './projects.ts';
 
@@ -53,7 +53,10 @@ const gemini = (apiKey: string): AiProvider => {
             model,
             contents: request.input,
             // Low thinking keeps the wait for the first words short.
-            config: { systemInstruction: request.system, temperature: 0.4, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, abortSignal },
+            config: { systemInstruction: request.system, temperature: 0.4, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, abortSignal,
+                // Files are written as text blocks; a tool call would arrive as an empty reply.
+                toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.NONE } },
+            },
         }),
         request.signal,
     );
@@ -88,8 +91,14 @@ export function parseReply(reply: string) {
         if (safe.success && content.length <= MAX_FILE && files.size < 30) files.set(safe.data, content);
         return '';
     });
+    const deleted: string[] = [];
+    text = text.replace(/^<<<DELETE ([^\n>]+)>>>[ \t\r]*$/gm, (_all, path: string) => {
+        const safe = filePath.safeParse(path.trim());
+        if (safe.success) deleted.push(safe.data);
+        return '';
+    });
     // A block with no end marker means the reply ran out of room.
     const cut = [...text.matchAll(/<<<FILE ([^\n>]+)>>>/g)].map(match => match[1]!.trim());
     text = text.split('<<<FILE')[0]!.replace(/\n{3,}/g, '\n\n').trim();
-    return { text, plan, cut, files: [...files].map(([path, content]) => ({ path, content })) };
+    return { text, plan, cut, deleted, files: [...files].map(([path, content]) => ({ path, content })) };
 }

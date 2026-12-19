@@ -52,7 +52,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             <main className={`grid min-h-0 flex-1 grid-cols-1 grid-rows-1 ${preview ? 'lg:grid-cols-[24rem_minmax(0,1fr)_minmax(0,0.8fr)]' : 'lg:grid-cols-[24rem_minmax(0,1fr)]'}`}>
                 <div className={panel('Chat', 'border-line lg:border-r')}><Chat state={state} /></div>
                 <div className={panel('Code', preview ? 'border-line lg:border-r' : '')}><CodePanel projectId={projectId} files={state.files} canEdit={state.canEdit} reload={state.loadFiles} /></div>
-                <div className={panel('Preview', '', preview)}><Output files={state.files} /></div>
+                <div className={panel('Preview', '', preview)}><Output files={state.files} onFix={state.canEdit ? state.send : undefined} /></div>
             </main>
             <Members project={project} open={showMembers} onClose={() => setShowMembers(false)} onChange={state.loadProject} />
         </div>

@@ -1,5 +1,5 @@
 import type { WebContainerProcess } from '@webcontainer/api';
-import { Monitor, Play, Square } from 'lucide-react';
+import { Monitor, Play, Sparkles, Square } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import type { ProjectFile } from '../../../shared/contract.ts';
 import { Button, EmptyState } from '../components/ui.tsx';
@@ -8,7 +8,7 @@ import { getContainer, toTree } from '../lib/webcontainer.ts';
 type Status = 'idle' | 'starting' | 'installing' | 'running';
 const ansi = /\x1b\[[0-9;?]*[a-zA-Z]/g;
 
-export const Output = memo(function Output({ files }: { files: ProjectFile[] }) {
+export const Output = memo(function Output({ files, onFix }: { files: ProjectFile[]; onFix?: (message: string) => void }) {
     const [status, setStatus] = useState<Status>('idle');
     const [log, setLog] = useState('');
     const [url, setUrl] = useState('');
@@ -73,10 +73,13 @@ export const Output = memo(function Output({ files }: { files: ProjectFile[] }) 
     }
 
     const busy = status !== 'idle';
+    const failed = /\berror\b|ERR!|exited with code [1-9]/i.test(log);
+    const askForFix = () => onFix?.(`@ai The app failed when I pressed Run. Fix it.\n\n\`\`\`\n${log.slice(-3000)}\n\`\`\``);
     return (
         <section aria-label="Preview" className="flex h-full min-h-0 flex-col">
             <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
                 <span className="mr-auto text-xs text-muted" aria-live="polite">{busy ? `${status}…` : 'Not running'}</span>
+                {failed && onFix && <Button variant="outline" onClick={askForFix}><Sparkles size={14} /> Fix with AI</Button>}
                 <Button variant="ok" onClick={start} disabled={status === 'starting' || status === 'installing'}><Play size={14} /> {status === 'running' ? 'Restart' : 'Run'}</Button>
                 {busy && <Button variant="outline" onClick={stop}><Square size={13} /> Stop</Button>}
             </div>

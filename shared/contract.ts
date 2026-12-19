@@ -5,7 +5,7 @@ export interface Member extends User { role: Role }
 export interface ProjectSummary { id: string; name: string; role: Role; memberCount: number; updatedAt: string }
 export interface ProjectDetail { id: string; name: string; role: Role; members: Member[] }
 export interface ProjectFile { path: string; content: string; version: number }
-export interface ProposedFile { path: string; content: string; baseVersion: number }
+export interface ProposedFile { path: string; content: string; baseVersion: number; deleted?: boolean }
 export interface Proposal { files: ProposedFile[]; status: 'pending' | 'applied' | 'discarded' }
 export interface Message {
     id: string;

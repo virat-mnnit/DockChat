@@ -164,7 +164,10 @@ sequenceDiagram
 - Reply text streams to the project as `ai:chunk` while the agent works.
 - The agent sees up to the last 100 messages, member names and roles (not emails) and the project files.
 - It writes to a staging copy. Nothing is saved until a person accepts.
-- A model that is busy, or sends nothing within 25 seconds, is replaced by the fallback model.
+- A model that is busy, or sends nothing within 25 seconds, is replaced by the fallback model. If both are busy, the step is retried.
+- The agent can propose deleting files. A run that stops early never proposes deletions.
+- Its checks cover what usually breaks **Run**: missing files or packages, syntax errors, and a `start` script that needs an earlier build.
+- If Run fails anyway, **Fix with AI** sends the terminal output back to the agent.
 - A run can be stopped from the chat and times out after 10 minutes.
 
 ### Accepting changes and running the app

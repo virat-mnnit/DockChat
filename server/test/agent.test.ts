@@ -41,3 +41,42 @@ test('checks catch syntax errors and missing imports', () => {
     ]));
     expect(problems).toHaveLength(2);
 });
+
+test('catches a React app whose start script never builds it', () => {
+    const problems = checkProject(new Map([
+        ['package.json', '{"scripts":{"start":"node server.js"},"dependencies":{"react":"1"}}'],
+        ['server.js', "import express from 'express';\nexpress.static(join(dir, 'dist'));"],
+        ['src/App.jsx', "import React from 'react';\nexport default () => <div className=\"bg-slate-100\" />;"],
+    ]));
+    expect(problems.join('\n')).toMatch(/never builds it/);
+    expect(problems.join('\n')).toMatch(/JSX cannot run/);
+    expect(problems.join('\n')).toMatch(/Tailwind/);
+    expect(problems.join('\n')).toMatch(/imports express/);
+});
+
+test('can delete old files when asked to start over', async () => {
+    const ai = async function* () {
+        yield '<<<DELETE old.js>>>\n' + file('package.json', '{"scripts":{"start":"node a.js"}}') + file('a.js', '1;') + 'Replaced.';
+    };
+    const result = await runAgent({
+        ai, request: 'start over', from: 'A', members: [], history: [], signal: new AbortController().signal,
+        files: [{ path: 'old.js', content: 'x', version: 3 }], onSteps: () => {}, onText: () => {},
+    });
+    expect(result.files.find(f => f.path === 'old.js')).toEqual({ path: 'old.js', content: '', baseVersion: 3, deleted: true });
+});
+
+test('retries a busy service, and never deletes files when it has to stop early', async () => {
+    let calls = 0;
+    const busy = () => Object.assign(new Error('busy'), { status: 503 });
+    const ai = async function* () {
+        calls++;
+        if (calls === 1 || calls > 3) throw busy();
+        yield calls === 2 ? '<<<PLAN>>>\n1. A\n2. B\n<<<END>>>' : '<<<DELETE old.js>>>\n' + file('a.js', '1;');
+    };
+    const result = await runAgent({
+        ai, request: 'start over', from: 'A', members: [], history: [], signal: new AbortController().signal,
+        files: [{ path: 'old.js', content: 'x', version: 1 }], onSteps: () => {}, onText: () => {}, retryDelays: [1],
+    });
+    expect(calls).toBe(5);
+    expect(result.files.map(f => f.path)).toEqual(['a.js']);
+});
