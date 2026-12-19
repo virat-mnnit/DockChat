@@ -24,36 +24,57 @@ function buildPrompt({ prompt, history, files }: AiRequest) {
     return `Project files:\n${context || '(none)'}\n\nRecent chat:\n${chat}\n\nRequest: ${prompt}`;
 }
 
-/** Overload and rate-limit responses, which another attempt or model can get past. */
+const FIRST_TEXT_MS = 25_000;
+
+/** Overload, rate-limit and stalled responses, which another model can get past. */
 export const isBusy = (error: unknown) => [429, 500, 503].includes((error as { status?: number }).status ?? 0);
+
+/**
+ * Streams from the first model that answers. A model that fails as busy, or sends no text in time,
+ * is skipped. Once text has been shown there is no switching, because it would repeat.
+ */
+export async function* withFallback(
+    models: string[],
+    open: (model: string, signal: AbortSignal) => Promise<AsyncIterable<{ text?: string }>>,
+    signal: AbortSignal,
+    firstTextMs = FIRST_TEXT_MS,
+) {
+    for (const [index, model] of models.entries()) {
+        const stall = new AbortController();
+        const timer = setTimeout(() => stall.abort(), firstTextMs);
+        let started = false;
+        try {
+            for await (const chunk of await open(model, AbortSignal.any([signal, stall.signal]))) {
+                if (!chunk.text) continue;
+                started = true;
+                clearTimeout(timer);
+                yield chunk.text;
+            }
+            if (started || signal.aborted) return;
+            throw Object.assign(new Error(`${model} sent no text`), { status: 503 });
+        } catch (error) {
+            if (started || signal.aborted) throw error;
+            const failure = stall.signal.aborted ? Object.assign(new Error(`${model} did not answer in time`), { status: 503 }) : error;
+            if (!isBusy(failure) || index === models.length - 1) throw failure;
+            console.warn(`Gemini ${model} is busy, switching model`);
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+}
 
 const gemini = (apiKey: string): AiProvider => {
     const client = new GoogleGenAI({ apiKey });
-    const models = [config.GEMINI_MODEL, config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL];
-    return async function* (request) {
-        for (const [attempt, model] of models.entries()) {
-            let started = false;
-            try {
-                const stream = await client.models.generateContentStream({
-                    model,
-                    contents: buildPrompt(request),
-                    // Low thinking keeps the wait for the first words short.
-                    config: { systemInstruction: SYSTEM, temperature: 0.4, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, abortSignal: request.signal },
-                });
-                for await (const chunk of stream) {
-                    if (!chunk.text) continue;
-                    started = true;
-                    yield chunk.text;
-                }
-                return;
-            } catch (error) {
-                // Once text has been shown, retrying would repeat it.
-                if (started || request.signal.aborted || !isBusy(error) || attempt === models.length - 1) throw error;
-                console.warn(`Gemini ${model} is busy, retrying`);
-                await new Promise(resolve => setTimeout(resolve, 1500));
-            }
-        }
-    };
+    return request => withFallback(
+        [config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL],
+        (model, abortSignal) => client.models.generateContentStream({
+            model,
+            contents: buildPrompt(request),
+            // Low thinking keeps the wait for the first words short.
+            config: { systemInstruction: SYSTEM, temperature: 0.4, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, abortSignal },
+        }),
+        request.signal,
+    );
 };
 
 /** Used when no API key is set. "__fail__" simulates a provider error. */

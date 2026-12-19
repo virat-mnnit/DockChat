@@ -135,9 +135,11 @@ export function Chat({ state }: { state: ProjectState }) {
                         </Row>
                     ))}
                     {aiText !== null && (
-                        <Row name="DockChat AI" ai meta="writing…">
+                        <Row name="DockChat AI" ai meta="working…">
                             {/* File blocks are shown as a suggestion card once complete. */}
                             <Text>{aiText.split('<<<FILE')[0]!}</Text>
+                            {aiText === '' && <p className="animate-pulse text-sm text-muted">Thinking…</p>}
+                            {[...aiText.matchAll(/<<<FILE ([^\n>]+)>>>/g)].map(([, path]) => <p key={path} className="font-mono text-xs text-muted">Writing {path}</p>)}
                             {canEdit && <Button variant="ghost" className="mt-1" onClick={state.cancelAi}><Square size={12} /> Stop</Button>}
                         </Row>
                     )}
