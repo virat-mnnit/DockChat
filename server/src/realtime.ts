@@ -6,6 +6,8 @@ import type { Ack } from '../../shared/contract.ts';
 import { runAgent } from './agent.ts';
 import { isBusy, type AiProvider } from './ai.ts';
 import { identify } from './auth.ts';
+import { callSignal, callState, createCalls } from './calls.ts';
+import { config } from './config.ts';
 import { AppError } from './errors.ts';
 import type { Limiter } from './limiter.ts';
 import { authorize, type Notify } from './projects.ts';
@@ -18,6 +20,7 @@ const room = (projectId: string) => `project:${projectId}`;
 
 export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
     const io = new Server({ maxHttpBufferSize: 64_000, serveClient: false });
+    const calls = createCalls(io, room);
     const runs = new Map<string, AbortController>(); // one AI run per project
 
     io.use(async (socket, next) => {
@@ -81,10 +84,34 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
 
     const id = z.string().min(1).max(64);
 
+    /**
+     * For events from someone already admitted to a call. Nothing is awaited, so connection details
+     * arrive in the order they were sent.
+     */
+    function onCall<S extends z.ZodType>(socket: Socket, event: string, schema: S, handler: (input: z.infer<S>) => void) {
+        socket.on(event, (payload: unknown) => {
+            const input = schema.safeParse(payload);
+            if (input.success) handler(input.data);
+        });
+    }
+
     io.on('connection', socket => {
+        on(socket, 'call:join', z.object({ projectId: id, state: callState }), async ({ projectId, state }, userId) => {
+            await limiter.consume(`call:${userId}`, 20, 60);
+            const [user] = await store.usersByIds([userId]);
+            await authorize(store, projectId, userId);
+            await socket.join(room(projectId));
+            return { peers: calls.join(projectId, socket, { userId, name: user!.name }, state), iceServers: config.ICE_SERVERS };
+        });
+        onCall(socket, 'call:signal', z.object({ projectId: id, to: id, data: callSignal }), ({ projectId, to, data }) => calls.signal(projectId, socket.id, to, data));
+        onCall(socket, 'call:state', z.object({ projectId: id, state: callState }), ({ projectId, state }) => calls.setState(projectId, socket.id, state));
+        onCall(socket, 'call:leave', z.object({ projectId: id }), ({ projectId }) => calls.leave(projectId, socket.id));
+        socket.on('disconnect', () => calls.disconnected(socket.id));
+
         on(socket, 'project:join', z.object({ projectId: id, after: z.number().int().min(0).optional() }), async ({ projectId, after }, userId) => {
             await authorize(store, projectId, userId);
             await socket.join(room(projectId));
+            socket.emit('call:peers', { peers: calls.peers(projectId) });
             return { messages: await store.messages(projectId, { after, limit: after === undefined ? 50 : 500 }), aiRunning: runs.has(projectId) };
         });
 
@@ -131,6 +158,7 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
         membersChanged(projectId, removedUserId) {
             io.to(room(projectId)).emit('members:changed');
             if (!removedUserId) return;
+            calls.removeUser(projectId, removedUserId);
             // Removed members must stop receiving room events immediately.
             for (const socket of io.sockets.sockets.values()) {
                 if (socket.data.auth.userId === removedUserId) void socket.leave(room(projectId));

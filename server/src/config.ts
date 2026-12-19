@@ -5,6 +5,8 @@ import { z } from 'zod';
 const blank = (value: unknown) => (value === '' ? undefined : value);
 const optional = z.preprocess(blank, z.string().optional());
 
+const iceServers = z.array(z.object({ urls: z.union([z.string(), z.array(z.string())]), username: z.string().optional(), credential: z.string().optional() }));
+
 const env = z.object({
     NODE_ENV: z.preprocess(blank, z.enum(['development', 'production', 'test']).default('development')),
     PORT: z.preprocess(blank, z.coerce.number().int().default(4000)),
@@ -15,6 +17,14 @@ const env = z.object({
     GEMINI_MODEL: z.preprocess(blank, z.string().default('gemini-3.6-flash')),
     GEMINI_FALLBACK_MODEL: z.preprocess(blank, z.string().default('gemini-3.5-flash-lite')),
     JWT_SECRET: z.preprocess(blank, z.string().min(32).optional()),
+    ICE_SERVERS: z.preprocess(blank, z.string().default('[]')).transform((value, ctx) => {
+        try {
+            return iceServers.parse(JSON.parse(value));
+        } catch {
+            ctx.addIssue({ code: 'custom', message: 'ICE_SERVERS must be a JSON list such as [{"urls":"stun:host:3478"}]' });
+            return z.NEVER;
+        }
+    }),
     DATA_FILE: z.string().optional(),
 }).parse(process.env);
 

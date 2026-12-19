@@ -121,3 +121,38 @@ it('drops unsafe AI file paths', () => {
     expect(parsed.files.map(f => f.path)).toEqual(['src/ok.js']);
     expect(parsed.text).toBe('Hi');
 });
+
+it('lets only members into a call and passes signals only between its participants', async () => {
+    const people = await Promise.all(['call-a', 'call-b', 'call-c'].map(name => register(`${name}@example.com`)));
+    const [a, b, outsider] = await Promise.all(people.map(p => connect(p.token)));
+    const { id: projectId } = (await call('/projects', { token: people[0]!.token, body: { name: 'Call' } })).data;
+    const state = { mic: true, cam: true, screen: false };
+    await call(`/projects/${projectId}/members`, { token: people[0]!.token, method: 'PUT', body: { email: 'call-b@example.com', role: 'viewer' } });
+
+    expect(await emit(outsider!, 'call:join', { projectId, state })).toMatchObject({ ok: false });
+    await emit(b!, 'project:join', { projectId });
+    const announced = next(b!, 'call:peers');
+    expect((await emit(a!, 'call:join', { projectId, state })).data.peers).toHaveLength(1);
+    expect((await announced).peers[0]).toMatchObject({ id: a!.id, name: 'call-a', cam: true });
+
+    // B is a member but has not joined yet, so nothing it sends may reach A.
+    const signals: unknown[] = [];
+    a!.on('call:signal', s => signals.push(s));
+    const signal = (sdp: string) => ({ projectId, to: a!.id, data: { description: { type: 'offer', sdp } } });
+    b!.emit('call:signal', signal('early'));
+    outsider!.emit('call:signal', signal('outsider'));
+    expect((await emit(b!, 'call:join', { projectId, state })).data.peers).toHaveLength(2);
+    const received = next(a!, 'call:signal');
+    b!.emit('call:signal', { projectId, to: a!.id, data: 'bad' });
+    b!.emit('call:signal', signal('real'));
+    await received;
+    expect(signals).toEqual([{ from: b!.id, data: { description: { type: 'offer', sdp: 'real' } } }]);
+
+    // Removing a member ends their part in the call.
+    const left = next(a!, 'call:peers');
+    const { members } = (await call(`/projects/${projectId}`, { token: people[0]!.token })).data;
+    const { id: memberId } = members.find((m: { name: string }) => m.name === 'call-b');
+    await call(`/projects/${projectId}/members/${memberId}`, { token: people[0]!.token, method: 'DELETE' });
+    expect((await left).peers.map((p: { id: string }) => p.id)).toEqual([a!.id]);
+    for (const socket of [a, b, outsider]) socket!.close();
+});

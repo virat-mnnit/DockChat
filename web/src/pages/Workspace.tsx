@@ -2,10 +2,12 @@ import { ArrowLeft, PanelRight, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button, Skeleton, UserMenu } from '../components/ui.tsx';
+import { CallButton, CallPanel } from '../workspace/Call.tsx';
 import { Chat } from '../workspace/Chat.tsx';
 import { CodePanel } from '../workspace/CodePanel.tsx';
 import { Members } from '../workspace/Members.tsx';
 import { Output } from '../workspace/Output.tsx';
+import { useCall } from '../workspace/useCall.ts';
 import { useProject } from '../workspace/useProject.ts';
 
 const tabs = ['Chat', 'Code', 'Preview'] as const;
@@ -18,6 +20,7 @@ export function Workspace() {
 
 function ProjectWorkspace({ projectId }: { projectId: string }) {
     const state = useProject(projectId);
+    const call = useCall(projectId, state.socket);
     const [tab, setTab] = useState<(typeof tabs)[number]>('Chat');
     const [showMembers, setShowMembers] = useState(false);
     const [preview, setPreview] = useState(false);
@@ -38,11 +41,13 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                     <span className="sr-only">{state.connected ? 'Connected' : 'Reconnecting'}</span>
                 </span>
                 <div className="ml-auto flex items-center gap-1">
+                    <CallButton call={call} connected={state.connected} />
                     <Button variant="ghost" className="max-lg:hidden" aria-pressed={preview} onClick={() => setPreview(v => !v)}><PanelRight size={15} /> Preview</Button>
                     <Button variant="ghost" onClick={() => setShowMembers(true)}><Users size={15} /> {project.members.length}<span className="sr-only">members</span></Button>
                     <UserMenu />
                 </div>
             </header>
+            <CallPanel call={call} />
             <nav className="grid grid-cols-3 border-b border-line lg:hidden" aria-label="Panels">
                 {tabs.map(name => (
                     <button key={name} type="button" onClick={() => setTab(name)} aria-current={tab === name}

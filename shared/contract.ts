@@ -20,4 +20,10 @@ export interface Message {
     createdAt: string;
 }
 export interface AiStep { title: string; status: 'todo' | 'doing' | 'done' }
+export interface CallState { mic: boolean; cam: boolean; screen: boolean }
+/** One browser in a call. The id is its socket id, so a person can join from two windows. */
+export interface CallPeer extends CallState { id: string; userId: string; name: string }
+export type CallSignal =
+    | { description: { type: 'offer' | 'answer'; sdp: string } }
+    | { candidate: { candidate?: string; sdpMid?: string | null; sdpMLineIndex?: number | null; usernameFragment?: string | null } };
 export type Ack<T> = (reply: { ok: true; data: T } | { ok: false; error: string }) => void;

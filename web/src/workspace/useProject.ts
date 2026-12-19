@@ -22,6 +22,7 @@ export function useProject(projectId: string) {
     const [aiSteps, setAiSteps] = useState<AiStep[]>([]);
     const [connected, setConnected] = useState(false);
     const [hasOlder, setHasOlder] = useState(false);
+    const [socket, setSocket] = useState<Socket | null>(null);
     const socketRef = useRef<Socket | null>(null);
     const lastSeq = useRef(0);
     const navigate = useNavigate();
@@ -46,6 +47,7 @@ export function useProject(projectId: string) {
 
         const socket = io({ auth: cb => cb({ token: getToken() }) });
         socketRef.current = socket;
+        setSocket(socket);
 
         const reconnectWithFreshToken = () => void refresh().then(result => { if (result && socketRef.current === socket) socket.connect(); });
 
@@ -80,6 +82,7 @@ export function useProject(projectId: string) {
 
         return () => {
             socketRef.current = null;
+            setSocket(null);
             socket.disconnect();
         };
     }, [projectId, loadProject, loadFiles, receive, toast]);
@@ -107,7 +110,7 @@ export function useProject(projectId: string) {
     };
 
     return {
-        project, files, setFiles, messages, pending, aiText, aiSteps, connected, hasOlder, send, loadOlder, loadFiles, loadProject,
+        socket, project, files, setFiles, messages, pending, aiText, aiSteps, connected, hasOlder, send, loadOlder, loadFiles, loadProject,
         cancelAi: () => socketRef.current?.emit('ai:cancel', { projectId }),
         canEdit: !!project && project.role !== 'viewer',
     };

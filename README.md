@@ -14,6 +14,7 @@ A shared workspace where a team chats, asks `@ai` to plan and write code, review
 | React Router 7 | Landing, sign in, register, projects and workspace pages |
 | Socket.IO client | Live chat and AI progress |
 | CodeMirror | Code editor |
+| WebRTC | Video calls, sent directly between browsers |
 | WebContainers | Runs the project's Node.js code inside the browser |
 | react-markdown, diff, lucide-react | Messages, change previews, icons |
 
@@ -170,6 +171,29 @@ sequenceDiagram
 - If Run fails anyway, **Fix with AI** sends the terminal output back to the agent.
 - A run can be stopped from the chat and times out after 10 minutes.
 
+### Video calls
+
+```mermaid
+sequenceDiagram
+    participant N as New person
+    participant S as Socket.IO
+    participant P as Person in the call
+    N->>S: call:join
+    S->>S: check membership and the limit of 6
+    S->>P: call:peers (who is in the call)
+    S-->>N: people in the call and ICE servers
+    N->>S: call:signal (offer)
+    S->>P: call:signal (offer)
+    P->>S: call:signal (answer)
+    S->>N: call:signal (answer)
+    Note over N,P: network candidates are exchanged the same way
+    N->>P: audio and video, directly and encrypted
+```
+
+- Every member of a project can join its call, including viewers. Nothing is recorded or stored.
+- The server only passes connection details, and only between people in the same call.
+- Microphone, camera and shared screen are swapped without reconnecting.
+
 ### Accepting changes and running the app
 
 1. **Accept** calls `POST /api/projects/:id/proposals/:messageId/accept`.
@@ -198,12 +222,12 @@ All routes start with `/api`.
 
 | Socket events from the browser | Socket events from the server |
 |---|---|
-| `project:join`, `message:send`, `ai:cancel` | `message:new`, `message:update`, `files:changed`, `members:changed`, `ai:start`, `ai:progress`, `ai:chunk`, `ai:end` |
+| `project:join`, `message:send`, `ai:cancel`, `call:join`, `call:leave`, `call:state`, `call:signal` | `message:new`, `message:update`, `files:changed`, `members:changed`, `ai:start`, `ai:progress`, `ai:chunk`, `ai:end`, `call:peers`, `call:signal` |
 
 ## Folder layout
 
 ```
-server/src/    app, auth, projects, realtime, agent, ai, limiter, config, store/
+server/src/    app, auth, projects, realtime, calls, agent, ai, limiter, config, store/
 server/test/   tests
 web/src/       pages/, workspace/, components/, lib/
 shared/        types used by both
@@ -232,6 +256,7 @@ Copy `server/.env.example` to `server/.env`, fill in what you have and restart. 
 | `REDIS_URL` | Keep rate limits in Redis |
 | `GEMINI_API_KEY` | Use Gemini. Chat and project files are sent to Google |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | Choose the models |
+| `ICE_SERVERS` | STUN/TURN servers for calls between different networks, as a JSON list. Not needed on one computer |
 | `JWT_SECRET` | Required in production (32+ characters) |
 
 `.env` is ignored by Git. Never commit keys.
@@ -249,7 +274,9 @@ See `docs/PLAN.md` for design decisions.
 
 ## Limits
 
-- One server instance: AI runs and Socket.IO rooms are in process memory.
+- One server instance: AI runs, calls and Socket.IO rooms are in process memory.
+- Calls hold up to 6 people, because each browser sends its video to every other one. Screen sharing has no computer sound.
+- Browsers allow the camera only on localhost or HTTPS.
 - The AI checks its code but does not run it.
 - WebContainers need a supported browser and network access to StackBlitz. Commercial production use needs a licence.
 - No password reset or email verification.
