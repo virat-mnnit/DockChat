@@ -35,7 +35,7 @@ The backend listens on all network interfaces, so block it in the firewall on sh
 | `npm test` | Passes: smoke test and known-bug tests |
 | `npm run check:case` | Passes |
 | `npm run build` | Passes on Windows; not yet verified on Linux |
-| `npm run lint` | Fails on existing code. Run `npm --prefix backend run lint` and `npm --prefix frontend run lint` separately |
+| `npm run lint` | Fails on existing code: 3 backend errors; 22 frontend errors and 3 warnings |
 
 ## Known limits of local mode
 
