@@ -23,7 +23,7 @@ export async function createApp(overrides: { ai?: AiProvider } = {}) {
 
     const app = express();
     app.use(helmet({
-        crossOriginEmbedderPolicy: true, // required by WebContainers
+        crossOriginEmbedderPolicy: { policy: 'credentialless' }, // isolation for WebContainers; previews may load CDN assets
         strictTransportSecurity: config.production,
         contentSecurityPolicy: {
             directives: {

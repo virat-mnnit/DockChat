@@ -9,7 +9,7 @@ export default defineConfig({
         port: 5173,
         strictPort: true,
         // Cross-origin isolation is required by WebContainers.
-        headers: { 'Cross-Origin-Embedder-Policy': 'require-corp', 'Cross-Origin-Opener-Policy': 'same-origin' },
+        headers: { 'Cross-Origin-Embedder-Policy': 'credentialless', 'Cross-Origin-Opener-Policy': 'same-origin' },
         // One origin for the app and the API, so cookies work without CORS.
         proxy: {
             '/api': 'http://127.0.0.1:4000',

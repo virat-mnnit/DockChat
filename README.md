@@ -50,7 +50,7 @@ browser (React + WebContainer) ── REST + Socket.IO, same origin ──> Expr
 - **Auth:** 15-minute access token held in memory, rotating refresh token in an httpOnly SameSite=Strict cookie, reuse detection.
 - **Authorization:** owner, editor and viewer roles, checked on every request and socket event.
 - **Messaging:** saved before acknowledgement, numbered per project, safe to retry, missed messages replayed on reconnect.
-- **AI:** streamed to the room; file changes are suggestions that a person accepts, with a diff and a stale-version check.
+- **AI agent:** `@ai` sees the chat, members and files. Big requests are planned, built step by step, checked for broken references and syntax errors, then fixed. File changes are suggestions that a person accepts, with a diff and a stale-version check.
 - **Files:** versioned, so concurrent edits are rejected rather than overwritten.
 
 See `docs/PLAN.md` for decisions.

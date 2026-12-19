@@ -89,10 +89,10 @@ const Item = memo(function Item({ message, mine, files, canEdit }: { message: Me
     );
 });
 
-const suggestions = ['@ai create a small web server', '@ai explain the files in this project'];
+const suggestions = ['@ai create a small web server', '@ai explain the files in this project', '@ai what has happened in this chat?'];
 
 export function Chat({ state }: { state: ProjectState }) {
-    const { messages, pending, aiText, files, canEdit, connected } = state;
+    const { messages, pending, aiText, aiSteps, files, canEdit, connected } = state;
     const { user } = useAuth();
     const [draft, setDraft] = useState('');
     const list = useRef<HTMLDivElement>(null);
@@ -101,7 +101,7 @@ export function Chat({ state }: { state: ProjectState }) {
     // Follow new messages only if the reader is already at the bottom.
     useEffect(() => {
         if (atBottom.current && list.current) list.current.scrollTop = list.current.scrollHeight;
-    }, [messages, pending, aiText]);
+    }, [messages, pending, aiText, aiSteps]);
 
     const submit = () => {
         const text = draft.trim();
@@ -136,8 +136,19 @@ export function Chat({ state }: { state: ProjectState }) {
                     ))}
                     {aiText !== null && (
                         <Row name="DockChat AI" ai meta="working…">
-                            {/* File blocks are shown as a suggestion card once complete. */}
-                            <Text>{aiText.split('<<<FILE')[0]!}</Text>
+                            {aiSteps.length > 0 && (
+                                <ol aria-label="Plan" className="my-1 space-y-1">
+                                    {aiSteps.map((step, i) => (
+                                        <li key={i} className={`flex items-start gap-2 text-sm ${step.status === 'todo' ? 'text-muted' : ''}`}>
+                                            {step.status === 'done' ? <Check size={15} className="mt-0.5 shrink-0 text-ok" />
+                                                : <span aria-hidden className={`mx-1 mt-1.5 size-1.5 shrink-0 rounded-full ${step.status === 'doing' ? 'animate-pulse bg-ai' : 'bg-line'}`} />}
+                                            {step.title}<span className="sr-only"> ({step.status})</span>
+                                        </li>
+                                    ))}
+                                </ol>
+                            )}
+                            {/* Plan and file blocks are shown as a checklist and a suggestion card. */}
+                            <Text>{aiText.split('<<<')[0]!}</Text>
                             {aiText === '' && <p className="animate-pulse text-sm text-muted">Thinking…</p>}
                             {[...aiText.matchAll(/<<<FILE ([^\n>]+)>>>/g)].map(([, path]) => <p key={path} className="font-mono text-xs text-muted">Writing {path}</p>)}
                             {canEdit && <Button variant="ghost" className="mt-1" onClick={state.cancelAi}><Square size={12} /> Stop</Button>}

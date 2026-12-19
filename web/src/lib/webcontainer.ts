@@ -5,7 +5,7 @@ let instance: Promise<WebContainer> | null = null;
 
 /** Only one container may exist per page, so the boot promise itself is cached. */
 export function getContainer() {
-    instance ??= WebContainer.boot({ coep: 'require-corp' }).catch(error => {
+    instance ??= WebContainer.boot({ coep: 'credentialless' }).catch(error => {
         instance = null;
         throw error;
     });

@@ -3,14 +3,15 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import type { Ack } from '../../shared/contract.ts';
-import { isBusy, parseReply, type AiProvider } from './ai.ts';
+import { runAgent } from './agent.ts';
+import { isBusy, type AiProvider } from './ai.ts';
 import { identify } from './auth.ts';
 import { AppError } from './errors.ts';
 import type { Limiter } from './limiter.ts';
 import { authorize, type Notify } from './projects.ts';
 import type { Store } from './store/types.ts';
 
-const AI_TIMEOUT_MS = 180_000;
+const AI_TIMEOUT_MS = 600_000; // a planned build makes several model calls
 const TIMED_OUT = 'timeout';
 const stopReason = (signal: AbortSignal) => (signal.reason === TIMED_OUT ? 'The AI took too long. Try a smaller request.' : 'Stopped');
 const room = (projectId: string) => `project:${projectId}`;
@@ -47,30 +48,27 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
         });
     }
 
-    async function runAi(projectId: string, prompt: string, abort: AbortController) {
+    async function runAi(projectId: string, request: string, from: string, triggerId: string, abort: AbortController) {
         const timeout = setTimeout(() => abort.abort(TIMED_OUT), AI_TIMEOUT_MS);
         const runId = randomUUID();
         io.to(room(projectId)).emit('ai:start', { runId });
-        let reply = '';
         let failure: string | undefined;
         try {
-            const [history, files] = await Promise.all([store.messages(projectId, { limit: 13 }), store.files(projectId)]);
-            for await (const chunk of ai({ prompt, history: history.slice(0, -1), files, signal: abort.signal })) {
-                if (abort.signal.aborted) break;
-                reply += chunk;
-                if (reply.length > 1_000_000) throw new Error('Reply too large');
-                io.to(room(projectId)).emit('ai:chunk', { runId, text: chunk });
-            }
-            if (abort.signal.aborted) failure = stopReason(abort.signal);
-            else {
-                const parsed = parseReply(reply);
-                const versions = new Map(files.map(f => [f.path, f.version]));
-                const { message } = await store.addMessage(projectId, {
-                    kind: 'ai', senderId: 'ai', senderName: 'DockChat AI', clientId: runId, text: parsed.text,
-                    ...(parsed.files.length > 0 && { proposal: { status: 'pending' as const, files: parsed.files.map(f => ({ ...f, baseVersion: versions.get(f.path) ?? 0 })) } }),
-                });
-                io.to(room(projectId)).emit('message:new', message);
-            }
+            const [history, files, project] = await Promise.all([store.messages(projectId, { limit: 100 }), store.files(projectId), store.project(projectId)]);
+            // Only names and roles go to the model, never email addresses.
+            const users = await store.usersByIds(project!.members.map(m => m.userId));
+            const members = users.map(u => ({ name: u.name, role: project!.members.find(m => m.userId === u.id)!.role }));
+            const result = await runAgent({
+                ai, request, from, members, files, signal: abort.signal,
+                history: history.filter(m => m.id !== triggerId),
+                onSteps: steps => io.to(room(projectId)).emit('ai:progress', { runId, steps }),
+                onText: text => io.to(room(projectId)).emit('ai:chunk', { runId, text }),
+            });
+            const { message } = await store.addMessage(projectId, {
+                kind: 'ai', senderId: 'ai', senderName: 'DockChat AI', clientId: runId, text: result.text,
+                ...(result.files.length > 0 && { proposal: { status: 'pending' as const, files: result.files } }),
+            });
+            io.to(room(projectId)).emit('message:new', message);
         } catch (error) {
             console.error('AI run failed:', (error as Error).message);
             failure = abort.signal.aborted ? stopReason(abort.signal) : isBusy(error) ? 'Gemini is busy right now. Try again in a minute.' : 'The AI request failed. Please try again.';
@@ -110,7 +108,7 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
                         // Claimed synchronously so two requests cannot both start a run.
                         const abort = new AbortController();
                         runs.set(projectId, abort);
-                        void runAi(projectId, prompt, abort);
+                        void runAi(projectId, prompt, user!.name, message.id, abort);
                     }
                 } catch (error) {
                     notice = (error as Error).message;

@@ -19,4 +19,5 @@ export interface Message {
     proposal?: Proposal;
     createdAt: string;
 }
+export interface AiStep { title: string; status: 'todo' | 'doing' | 'done' }
 export type Ack<T> = (reply: { ok: true; data: T } | { ok: false; error: string }) => void;

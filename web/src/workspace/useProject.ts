@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { io, type Socket } from 'socket.io-client';
-import type { Message, ProjectDetail, ProjectFile } from '../../../shared/contract.ts';
+import type { AiStep, Message, ProjectDetail, ProjectFile } from '../../../shared/contract.ts';
 import { useToast } from '../components/ui.tsx';
 import { api, getToken, refresh } from '../lib/api.ts';
 import { useAuth } from '../lib/auth.tsx';
@@ -19,6 +19,7 @@ export function useProject(projectId: string) {
     const [messages, setMessages] = useState<Message[]>([]);
     const [pending, setPending] = useState<Pending[]>([]);
     const [aiText, setAiText] = useState<string | null>(null);
+    const [aiSteps, setAiSteps] = useState<AiStep[]>([]);
     const [connected, setConnected] = useState(false);
     const [hasOlder, setHasOlder] = useState(false);
     const socketRef = useRef<Socket | null>(null);
@@ -69,7 +70,8 @@ export function useProject(projectId: string) {
         socket.on('message:update', (m: Message) => receive([m]));
         socket.on('files:changed', loadFiles);
         socket.on('members:changed', loadProject);
-        socket.on('ai:start', () => setAiText(''));
+        socket.on('ai:start', () => { setAiText(''); setAiSteps([]); });
+        socket.on('ai:progress', ({ steps }: { steps: AiStep[] }) => { setAiSteps(steps); setAiText(''); });
         socket.on('ai:chunk', ({ text }: { text: string }) => setAiText(current => (current ?? '') + text));
         socket.on('ai:end', ({ error }: { error?: string }) => {
             setAiText(null);
@@ -105,7 +107,7 @@ export function useProject(projectId: string) {
     };
 
     return {
-        project, files, setFiles, messages, pending, aiText, connected, hasOlder, send, loadOlder, loadFiles, loadProject,
+        project, files, setFiles, messages, pending, aiText, aiSteps, connected, hasOlder, send, loadOlder, loadFiles, loadProject,
         cancelAi: () => socketRef.current?.emit('ai:cancel', { projectId }),
         canEdit: !!project && project.role !== 'viewer',
     };
