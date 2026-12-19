@@ -41,7 +41,7 @@ A shared workspace where a team chats, asks `@ai` to plan and write code, review
 | MongoDB with Mongoose 9 | When `MONGODB_URI` is set | All data |
 | Redis with ioredis | When `REDIS_URL` is set | Rate-limit counters only; otherwise kept in memory |
 
-Both data stores implement one `Store` interface (`server/src/store/types.ts`), so the rest of the code does not know which is active. **The MongoDB and Redis paths have not been tested against real servers yet.** `GET /api/health` shows what is in use.
+Both data stores implement one `Store` interface (`server/src/store/types.ts`), so the rest of the code does not know which is active. MongoDB and Redis have been tested end to end against MongoDB Atlas and Upstash. `GET /api/health` shows what is in use.
 
 MongoDB collections:
 
