@@ -4,7 +4,7 @@ import { javascript } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import CodeMirror from '@uiw/react-codemirror';
-import { FileCode, FilePlus, Save, Trash2 } from 'lucide-react';
+import { ChevronRight, FileCode, FilePlus, Save, Trash2 } from 'lucide-react';
 import { memo, useState, type FormEvent } from 'react';
 import type { ProjectFile } from '../../../shared/contract.ts';
 import { Button, Dialog, EmptyState, Field, useTheme, useToast } from '../components/ui.tsx';
@@ -17,6 +17,46 @@ function language(path: string) {
     if (path.endsWith('.html')) return [html()];
     if (path.endsWith('.md')) return [markdown()];
     return [];
+}
+
+interface TreeProps { files: ProjectFile[]; selected?: string; unsaved: object; onSelect(path: string): void; prefix?: string }
+
+/** Folders come from the file paths; each level lists its folders first, then its files. */
+function Tree({ files, prefix = '', ...props }: TreeProps) {
+    const inside = files.filter(f => f.path.startsWith(prefix)).map(f => f.path.slice(prefix.length));
+    const folders = [...new Set(inside.filter(p => p.includes('/')).map(p => p.split('/')[0]!))].sort();
+    const names = inside.filter(p => !p.includes('/')).sort();
+    const row = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-xs hover:bg-raised';
+    return (
+        <ul>
+            {folders.map(name => (
+                <li key={name}>
+                    <details open className="group">
+                        <summary className={`${row} cursor-pointer list-none text-muted`}>
+                            <ChevronRight size={13} className="shrink-0 transition group-open:rotate-90" aria-hidden />
+                            <span className="truncate">{name}</span>
+                        </summary>
+                        <div className="ml-3 border-l border-line pl-1">
+                            <Tree files={files} prefix={`${prefix}${name}/`} {...props} />
+                        </div>
+                    </details>
+                </li>
+            ))}
+            {names.map(name => {
+                const path = prefix + name;
+                return (
+                    <li key={path}>
+                        <button type="button" onClick={() => props.onSelect(path)} title={path}
+                            className={`${row} ${path === props.selected ? 'bg-raised text-fg' : 'text-muted'}`}>
+                            <FileCode size={13} className="shrink-0" aria-hidden />
+                            <span className="truncate">{name}</span>
+                            {path in props.unsaved && <span aria-label="unsaved" className="ml-auto size-2 shrink-0 rounded-full bg-accent" />}
+                        </button>
+                    </li>
+                );
+            })}
+        </ul>
+    );
 }
 
 interface Props { projectId: string; files: ProjectFile[]; canEdit: boolean; reload(): void }
@@ -71,18 +111,9 @@ export const CodePanel = memo(function CodePanel({ projectId, files, canEdit, re
                     <span className="text-xs text-muted">Files</span>
                     {canEdit && <Button variant="ghost" onClick={() => setAdding(true)} aria-label="New file"><FilePlus size={15} /></Button>}
                 </div>
-                <ul className="min-h-0 flex-1 overflow-auto">
-                    {files.map(f => (
-                        <li key={f.path}>
-                            <button type="button" onClick={() => setSelected(f.path)} title={f.path}
-                                className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-xs hover:bg-raised ${f.path === file?.path ? 'bg-raised text-fg' : 'text-muted'}`}>
-                                <FileCode size={13} className="shrink-0 text-muted" aria-hidden />
-                                <span className="truncate">{f.path}</span>
-                                {drafts[f.path] && <span aria-label="unsaved" className="ml-auto size-2 shrink-0 rounded-full bg-accent" />}
-                            </button>
-                        </li>
-                    ))}
-                </ul>
+                <div className="min-h-0 flex-1 overflow-auto">
+                    <Tree files={files} selected={file?.path} unsaved={drafts} onSelect={setSelected} />
+                </div>
             </nav>
             <div className="flex min-w-0 flex-1 flex-col">
                 {!file ? (
@@ -120,7 +151,7 @@ export const CodePanel = memo(function CodePanel({ projectId, files, canEdit, re
             </div>
             <Dialog open={adding} title="New file" onClose={() => setAdding(false)}>
                 <form onSubmit={add} className="space-y-4">
-                    <Field label="File path" name="path" placeholder="src/index.js" required autoFocus />
+                    <Field label="File path" name="path" placeholder="src/index.js" hint="Add a / to create folders" required autoFocus />
                     <Button type="submit" className="w-full">Add file</Button>
                 </form>
             </Dialog>
