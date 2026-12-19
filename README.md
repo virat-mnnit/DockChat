@@ -1,44 +1,62 @@
 # DockChat
 
-A shared project workspace: chat with collaborators, ask `@ai` for Node.js files, edit them and run them
-in the browser with WebContainers. The app lives in `Dock Chat/`.
+A shared workspace where a team chats, asks `@ai` for code, reviews the changes and runs the app in the browser.
 
-> **Not safe to deploy.** Known authorization and stability bugs are recorded in
-> `Dock Chat/backend/test/known-bugs.test.ts`. Run it only on your own machine.
+**Stack:** React, TypeScript, Vite, Tailwind, CodeMirror, WebContainers · Node, Express, Socket.IO, MongoDB, Redis · Gemini
 
-## Run locally (no external services or keys)
+The code is in `server/`, `web/` and `shared/`. `Dock Chat/` holds the original college version.
 
-Requires Node.js (tested on 26.8.1) and Git. From `Dock Chat/`:
+## Run locally
 
-```sh
-npm ci --prefix backend
-npm ci --prefix frontend
-```
-
-Copy `frontend/.env.example` to `frontend/.env` (only if you have no `.env` there already), then use two terminals:
+Requires Node.js 24 or later.
 
 ```sh
-npm run dev:backend    # port 3000, in-memory database and Redis, mock AI
-npm run dev:frontend   # http://localhost:5173
+npm install
+npm run dev
 ```
 
-All data is lost when the backend stops. The mock AI returns files when the prompt mentions "server" or
-"express". `__fail__` and `__invalid__` in a prompt simulate AI errors.
+Open http://localhost:5173. No keys are needed: data is kept in `server/.data/store.json` and the AI is a mock.
 
-The backend listens on all network interfaces, so block it in the firewall on shared networks.
+## Use real services
 
-## Checks
+Copy `server/.env.example` to `server/.env`, fill in what you have and restart. Each setting is independent.
 
-| Command | Current result |
+| Variable | Effect |
 |---|---|
-| `npm run typecheck` | Passes (only `.ts` files are type-checked so far) |
-| `npm test` | Passes: smoke test and known-bug tests |
-| `npm run check:case` | Passes |
-| `npm run build` | Passes on Windows; not yet verified on Linux |
-| `npm run lint` | Fails on existing code: 3 backend errors; 22 frontend errors and 3 warnings |
+| `MONGODB_URI` | Store data in MongoDB. Local JSON data is not migrated |
+| `REDIS_URL` | Keep rate limits in Redis |
+| `GEMINI_API_KEY` | Use Gemini. Chat and project files are sent to Google |
 
-## Known limits of local mode
+`.env` is ignored by Git. Never commit keys.
 
-- `npm start` in `backend/` **does not run on Node 25 or later**: a dependency of `jsonwebtoken` uses the
-  removed `SlowBuffer`. Local mode and tests load a shim (`backend/dev/node26-shim.ts`).
-- The in-memory database is not MongoDB. Query, index and concurrency behaviour is unverified until M4.
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `npm run typecheck` | Type-check server and web |
+| `npm test` | Server integration tests |
+| `npm run build` | Build the web app |
+| `npm start` | Serve API and built app on one port. For production set `NODE_ENV=production`, `JWT_SECRET` and `HOST` |
+
+## How it works
+
+```
+browser (React + WebContainer) ── REST + Socket.IO, same origin ──> Express
+                                                                     ├── auth, projects, files, AI
+                                                                     ├── Store: MongoDB | JSON file
+                                                                     └── rate limits: Redis | memory
+```
+
+- **Auth:** 15-minute access token held in memory, rotating refresh token in an httpOnly SameSite=Strict cookie, reuse detection.
+- **Authorization:** owner, editor and viewer roles, checked on every request and socket event.
+- **Messaging:** saved before acknowledgement, numbered per project, safe to retry, missed messages replayed on reconnect.
+- **AI:** streamed to the room; file changes are suggestions that a person accepts, with a diff and a stale-version check.
+- **Files:** versioned, so concurrent edits are rejected rather than overwritten.
+
+See `docs/PLAN.md` for decisions.
+
+## Limits
+
+- One server instance: AI runs and Socket.IO rooms are in process memory.
+- WebContainers need a supported browser and network access to StackBlitz. Commercial production use needs a licence.
+- No password reset or email verification.
