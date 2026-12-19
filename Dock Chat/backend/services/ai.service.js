@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai"
+import { mockResult } from './ai.mock.ts';
 
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_AI_KEY);
@@ -102,6 +103,8 @@ const model = genAI.getGenerativeModel({
 });
 
 export const generateResult = async (prompt) => {
+
+    if (process.env.AI_PROVIDER === 'mock') return mockResult(prompt);
 
     const result = await model.generateContent(prompt);
 
