@@ -5,7 +5,7 @@ import { z } from 'zod';
 const blank = (value: unknown) => (value === '' ? undefined : value);
 const optional = z.preprocess(blank, z.string().optional());
 
-const iceServers = z.array(z.object({ urls: z.union([z.string(), z.array(z.string())]), username: z.string().optional(), credential: z.string().optional() }));
+export const iceServers = z.array(z.object({ urls: z.union([z.string(), z.array(z.string())]), username: z.string().optional(), credential: z.string().optional() }));
 
 const env = z.object({
     NODE_ENV: z.preprocess(blank, z.enum(['development', 'production', 'test']).default('development')),
@@ -33,6 +33,8 @@ const env = z.object({
             return z.NEVER;
         }
     }),
+    // Returns a JSON list of TURN servers with logins, e.g. Metered's https://APP.metered.live/api/v1/turn/credentials?apiKey=KEY
+    TURN_CREDENTIALS_URL: z.preprocess(blank, z.url().optional()),
     DATA_FILE: z.string().optional(),
 }).parse(process.env);
 

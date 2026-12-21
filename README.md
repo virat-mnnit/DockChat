@@ -260,7 +260,8 @@ Copy `server/.env.example` to `server/.env`, fill in what you have and restart. 
 | `REDIS_URL` | Keep rate limits in Redis |
 | `GEMINI_API_KEY` | Use Gemini. Chat and project files are sent to Google |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | Choose the models |
-| `ICE_SERVERS` | STUN/TURN servers for calls between different networks, as a JSON list. Not needed on one computer |
+| `ICE_SERVERS` | STUN/TURN servers for calls, as a JSON list. Defaults to Cloudflare's free STUN |
+| `TURN_CREDENTIALS_URL` | A URL that returns TURN servers with logins, such as Metered's `https://APP.metered.live/api/v1/turn/credentials?apiKey=KEY`. Needed when people on strict networks (offices, some mobile carriers) can't connect directly. The server fetches it, caches it for 10 minutes and gives it only to people joining a call |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Show the Google and GitHub sign-in buttons |
 | `PUBLIC_URL` | Address of the app, used for the sign-in callbacks |
 | `JWT_SECRET` | Required in production (32+ characters) |

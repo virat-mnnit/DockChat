@@ -7,7 +7,7 @@ import { runAgent } from './agent.ts';
 import { isBusy, type AiProvider } from './ai.ts';
 import { identify } from './auth.ts';
 import { callSignal, callState, createCalls } from './calls.ts';
-import { config } from './config.ts';
+import { createIce } from './ice.ts';
 import { AppError } from './errors.ts';
 import type { Limiter } from './limiter.ts';
 import { authorize, type Notify } from './projects.ts';
@@ -21,6 +21,7 @@ const room = (projectId: string) => `project:${projectId}`;
 export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
     const io = new Server({ maxHttpBufferSize: 64_000, serveClient: false });
     const calls = createCalls(io, room);
+    const ice = createIce();
     const runs = new Map<string, AbortController>(); // one AI run per project
 
     io.use(async (socket, next) => {
@@ -101,7 +102,8 @@ export function createRealtime(store: Store, limiter: Limiter, ai: AiProvider) {
             const [user] = await store.usersByIds([userId]);
             await authorize(store, projectId, userId);
             await socket.join(room(projectId));
-            return { peers: calls.join(projectId, socket, { userId, name: user!.name }, state), iceServers: config.ICE_SERVERS };
+            const servers = await ice.servers();
+            return { peers: calls.join(projectId, socket, { userId, name: user!.name }, state), iceServers: servers };
         });
         onCall(socket, 'call:signal', z.object({ projectId: id, to: id, data: callSignal }), ({ projectId, to, data }) => calls.signal(projectId, socket.id, to, data));
         onCall(socket, 'call:state', z.object({ projectId: id, state: callState }), ({ projectId, state }) => calls.setState(projectId, socket.id, state));
