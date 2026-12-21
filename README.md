@@ -115,6 +115,8 @@ sequenceDiagram
 
 The refresh cookie is `httpOnly` and `SameSite=Strict`. If an old refresh token is replayed, the session is deleted.
 
+**Google and GitHub:** the server sends the browser to the provider with a random `state` and a PKCE challenge, kept in a short-lived cookie. On return it checks `state`, exchanges the code, and accepts only an email the provider has verified. It then starts the same session as a password sign-in. An email that already belongs to another account is never linked automatically, because whoever registered it first could otherwise take over the account.
+
 ### Sending a chat message
 
 ```mermaid
@@ -209,6 +211,8 @@ All routes start with `/api`.
 |---|---|---|
 | `GET /health` | Status and active services | anyone |
 | `POST /auth/register`, `POST /auth/login` | Create an account, sign in | anyone |
+| `GET /auth/providers` | Sign-in options that are set up | anyone |
+| `GET /auth/oauth/:provider`, `GET /auth/oauth/:provider/callback` | Sign in with Google or GitHub | anyone |
 | `POST /auth/refresh`, `POST /auth/logout` | Renew or end a session | refresh cookie |
 | `GET /projects`, `POST /projects` | List or create projects | signed in |
 | `GET /projects/:id` | Details and members | viewer |
@@ -257,6 +261,8 @@ Copy `server/.env.example` to `server/.env`, fill in what you have and restart. 
 | `GEMINI_API_KEY` | Use Gemini. Chat and project files are sent to Google |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` | Choose the models |
 | `ICE_SERVERS` | STUN/TURN servers for calls between different networks, as a JSON list. Not needed on one computer |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Show the Google and GitHub sign-in buttons |
+| `PUBLIC_URL` | Address of the app, used for the sign-in callbacks |
 | `JWT_SECRET` | Required in production (32+ characters) |
 
 `.env` is ignored by Git. Never commit keys.
@@ -292,4 +298,4 @@ See `docs/PLAN.md` for design decisions.
 - Browsers allow the camera only on localhost or HTTPS.
 - The AI checks its code but does not run it.
 - WebContainers need a supported browser and network access to StackBlitz. Commercial production use needs a licence.
-- No password reset or email verification.
+- No password reset or email verification for password accounts.

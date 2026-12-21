@@ -16,6 +16,12 @@ const env = z.object({
     MONGODB_URI: optional,
     REDIS_URL: optional,
     GEMINI_API_KEY: optional,
+    // Where people open the app. Sign-in providers send them back here.
+    PUBLIC_URL: z.preprocess(blank, z.url().default('http://localhost:5173')).transform(url => url.replace(/\/+$/, '')),
+    GOOGLE_CLIENT_ID: optional,
+    GOOGLE_CLIENT_SECRET: optional,
+    GITHUB_CLIENT_ID: optional,
+    GITHUB_CLIENT_SECRET: optional,
     GEMINI_MODEL: z.preprocess(blank, z.string().default('gemini-3.6-flash')),
     GEMINI_FALLBACK_MODEL: z.preprocess(blank, z.string().default('gemini-3.5-flash-lite')),
     JWT_SECRET: z.preprocess(blank, z.string().min(32).optional()),

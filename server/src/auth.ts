@@ -7,6 +7,7 @@ import type { User } from '../../shared/contract.ts';
 import { config } from './config.ts';
 import { AppError } from './errors.ts';
 import type { Limiter } from './limiter.ts';
+import { enabledProviders, finishSignIn, isEnabled, providerLabel, providerNames, startSignIn } from './oauth.ts';
 import type { Store, UserRecord } from './store/types.ts';
 
 const derive = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
@@ -14,6 +15,9 @@ const SESSION_MS = 14 * 24 * 60 * 60 * 1000;
 const REUSE_GRACE_MS = 10_000;
 const COOKIE = 'dc_refresh';
 const cookieOptions: CookieOptions = { httpOnly: true, sameSite: 'strict', secure: config.production, path: '/api/auth' };
+// Lax, because the provider sends the browser back here from its own site.
+const OAUTH_COOKIE = 'dc_oauth';
+const oauthCookie: CookieOptions = { httpOnly: true, sameSite: 'lax', secure: config.production, path: '/api/auth/oauth' };
 
 async function hashPassword(password: string) {
     const salt = randomBytes(16);
@@ -26,6 +30,7 @@ async function verifyPassword(password: string, stored: string) {
 }
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 export const publicUser = ({ id, email, name }: UserRecord): User => ({ id, email, name });
+const sameText = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export interface Identity { userId: string; sessionId: string }
 
@@ -81,9 +86,60 @@ export function authRoutes(store: Store, limiter: Limiter) {
         const body = loginBody.parse(req.body);
         await limiter.consume(`login:${body.email}`, 10, 300);
         const user = await store.userByEmail(body.email);
-        const valid = await verifyPassword(body.password, user?.passwordHash ?? await decoy);
+        const valid = await verifyPassword(body.password, user?.passwordHash || await decoy);
         if (!user || !valid) throw new AppError(401, 'Wrong email or password');
         res.json(await startSession(res, user));
+    });
+
+    router.get('/providers', (_req, res) => { res.json(enabledProviders()); });
+
+    const provider = z.enum(providerNames);
+    router.get('/oauth/:provider', async (req, res) => {
+        await limit(req);
+        const name = provider.parse(req.params.provider);
+        if (!isEnabled(name)) throw new AppError(404, 'This sign-in option is not set up');
+        const { url, state, verifier } = startSignIn(name);
+        res.cookie(OAUTH_COOKIE, `${name}.${state}.${verifier}`, { ...oauthCookie, maxAge: 10 * 60 * 1000 });
+        res.redirect(url);
+    });
+
+    router.get('/oauth/:provider/callback', async (req, res) => {
+        const fail = (message: string) => res.redirect(`/login?error=${encodeURIComponent(message)}`);
+        const name = provider.parse(req.params.provider);
+        const label = providerLabel(name);
+        const [saved, state, verifier] = String(req.cookies?.[OAUTH_COOKIE] ?? '').split('.');
+        res.clearCookie(OAUTH_COOKIE, oauthCookie);
+        const query = z.object({ code: z.string().max(2000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional() }).parse(req.query);
+        if (query.error) return fail(`${label} sign-in was cancelled.`);
+        if (saved !== name || !state || !verifier || !query.code || !query.state || !sameText(query.state, state)) {
+            return fail('Sign-in expired. Please try again.');
+        }
+        await limit(req);
+
+        let identity;
+        try {
+            identity = await finishSignIn(name, query.code, verifier);
+        } catch (error) {
+            console.error(`${label} sign-in failed:`, (error as Error).message);
+            return fail(`${label} sign-in failed. Please try again.`);
+        }
+        let user = await store.userByProvider(name, identity.id);
+        if (!user) {
+            const existing = await store.userByEmail(identity.email);
+            // Linking would let whoever registered that email first take over this person's sign-in.
+            if (existing) {
+                const method = existing.passwordHash ? 'your password' : existing.google ? 'Google' : 'GitHub';
+                return fail(`An account already uses ${identity.email}. Sign in with ${method}.`);
+            }
+            try {
+                user = await store.createUser({ email: identity.email, name: identity.name, passwordHash: '', [name]: identity.id });
+            } catch (error) {
+                if (error instanceof AppError) return fail('That account was just created. Please try again.');
+                throw error;
+            }
+        }
+        await startSession(res, user);
+        res.redirect('/projects');
     });
 
     router.post('/refresh', sameOrigin, async (req, res) => {

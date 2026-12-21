@@ -1,6 +1,7 @@
 import type { Message, Proposal, ProjectFile, Role, User } from '../../../shared/contract.ts';
 
-export interface UserRecord extends User { passwordHash: string }
+/** passwordHash is empty for people who only sign in with Google or GitHub. */
+export interface UserRecord extends User { passwordHash: string; google?: string; github?: string }
 export interface Session {
     id: string;
     userId: string;
@@ -21,6 +22,7 @@ export type NewMessage = Pick<Message, 'kind' | 'senderId' | 'senderName' | 'cli
 export interface Store {
     createUser(input: Omit<UserRecord, 'id'>): Promise<UserRecord>;
     userByEmail(email: string): Promise<UserRecord | null>;
+    userByProvider(provider: 'google' | 'github', providerId: string): Promise<UserRecord | null>;
     usersByIds(ids: string[]): Promise<UserRecord[]>;
 
     createSession(input: Omit<Session, 'id'>): Promise<Session>;

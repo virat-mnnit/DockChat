@@ -60,6 +60,7 @@ export function memoryStore(file: string): Store {
             return copy(user);
         },
         async userByEmail(email) { return copy(data.users.find(u => u.email === email) ?? null); },
+        async userByProvider(provider, providerId) { return copy(data.users.find(u => u[provider] === providerId) ?? null); },
         async usersByIds(ids) { return copy(data.users.filter(u => ids.includes(u.id))); },
 
         async createSession(input) {

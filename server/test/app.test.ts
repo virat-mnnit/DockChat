@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { io, type Socket } from 'socket.io-client';
 
 process.env.DATA_FILE = '';
 process.env.NODE_ENV = 'test';
-for (const key of ['MONGODB_URI', 'REDIS_URL', 'GEMINI_API_KEY']) delete process.env[key];
+for (const key of ['MONGODB_URI', 'REDIS_URL', 'GEMINI_API_KEY', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET']) delete process.env[key];
+Object.assign(process.env, { GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret', PUBLIC_URL: 'http://app.test' });
 const { createApp } = await import('../src/app.ts');
 const { parseReply } = await import('../src/ai.ts');
 
@@ -155,4 +156,62 @@ it('lets only members into a call and passes signals only between its participan
     await call(`/projects/${projectId}/members/${memberId}`, { token: people[0]!.token, method: 'DELETE' });
     expect((await left).peers.map((p: { id: string }) => p.id)).toEqual([a!.id]);
     for (const socket of [a, b, outsider]) socket!.close();
+});
+
+it('signs in with Google only after a matching state and a verified email, and never takes over an existing account', async () => {
+    const realFetch = globalThis.fetch;
+    let profile: Record<string, unknown> = {};
+    const exchanges: URLSearchParams[] = [];
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const target = String(input);
+        if (target === 'https://oauth2.googleapis.com/token') {
+            exchanges.push(new URLSearchParams(String(init!.body)));
+            return Response.json({ access_token: 'google-token' });
+        }
+        if (target.startsWith('https://openidconnect.googleapis.com/')) return Response.json(profile);
+        return realFetch(input, init);
+    });
+    const visit = (path: string, cookie = '') => realFetch(`${url}/api/auth${path}`, { redirect: 'manual', headers: { cookie } });
+    async function signIn(person: Record<string, unknown>, tamper = false) {
+        profile = person;
+        const start = await visit('/oauth/google');
+        const target = new URL(start.headers.get('location')!);
+        const cookie = start.headers.getSetCookie()[0]!.split(';')[0]!;
+        const state = tamper ? 'forged' : target.searchParams.get('state');
+        const done = await visit(`/oauth/google/callback?code=abc&state=${state}`, cookie);
+        return { target, location: done.headers.get('location')!, refresh: done.headers.getSetCookie().find(c => c.startsWith('dc_refresh'))?.split(';')[0] };
+    }
+    try {
+        expect((await call('/auth/providers')).data).toEqual([{ id: 'google', label: 'Google' }]);
+        expect((await visit('/oauth/github')).status).toBe(404);
+
+        const person = { sub: 'g-1', email: 'Person@Example.com', email_verified: true, name: 'Person' };
+        const first = await signIn(person);
+        expect(first.target.origin + first.target.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+        expect(first.target.searchParams.get('redirect_uri')).toBe('http://app.test/api/auth/oauth/google/callback');
+        expect(first.target.searchParams.get('code_challenge_method')).toBe('S256');
+        expect(first.location).toBe('/projects');
+        expect(exchanges[0]!.get('code_verifier')).toBeTruthy();
+        const session = await call('/auth/refresh', { method: 'POST', cookie: first.refresh });
+        expect(session.data.user).toMatchObject({ email: 'person@example.com', name: 'Person' });
+        expect(session.data.user).not.toHaveProperty('google');
+        expect((await signIn(person)).location).toBe('/projects');
+        expect((await call('/auth/refresh', { method: 'POST', cookie: (await signIn(person)).refresh })).data.user.id).toBe(session.data.user.id);
+
+        // No password was ever set, so none can be used.
+        expect((await call('/auth/login', { body: { email: 'person@example.com', password: '' } })).status).toBe(400);
+        expect((await call('/auth/login', { body: { email: 'person@example.com', password: 'anything' } })).status).toBe(401);
+
+        const forged = await signIn(person, true);
+        expect(forged.location).toMatch(/^\/login\?error=/);
+        expect(forged.refresh).toBeUndefined();
+        expect((await signIn({ ...person, sub: 'g-2', email: 'new@example.com', email_verified: false })).location).toMatch(/verified|failed/i);
+
+        await register('victim@example.com');
+        const takeover = await signIn({ sub: 'g-3', email: 'victim@example.com', email_verified: true, name: 'X' });
+        expect(decodeURIComponent(takeover.location)).toContain('Sign in with your password');
+        expect(takeover.refresh).toBeUndefined();
+    } finally {
+        spy.mockRestore();
+    }
 });

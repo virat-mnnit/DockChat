@@ -18,7 +18,11 @@ function record<T>(doc: any, hidden: string[] = []): T {
 export async function mongoStore(uri: string): Promise<Store> {
     const db = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: 8000 }).asPromise();
 
-    const Users = db.model('User', new Schema({ _id: id, email: { type: String, required: true, unique: true }, name: String, passwordHash: String }, options));
+    const userSchema = new Schema({ _id: id, email: { type: String, required: true, unique: true }, name: String, passwordHash: String, google: String, github: String }, options);
+    for (const provider of ['google', 'github']) {
+        userSchema.index({ [provider]: 1 }, { unique: true, partialFilterExpression: { [provider]: { $type: 'string' } } });
+    }
+    const Users = db.model('User', userSchema);
     const Sessions = db.model('Session', new Schema({ _id: id, userId: String, tokenHash: String, previousHash: String, rotatedAt: Number, expiresAt: Number, purgeAt: { type: Date, expires: 0 } }, options));
 
     const projectSchema = new Schema({ _id: id, name: String, ownerId: String, members: [{ _id: false, userId: String, role: String }], updatedAt: String, seq: { type: Number, default: 0 } }, options);
@@ -54,6 +58,10 @@ export async function mongoStore(uri: string): Promise<Store> {
         },
         async userByEmail(email) {
             const doc = await Users.findOne({ email }).lean();
+            return doc ? user(doc) : null;
+        },
+        async userByProvider(provider, providerId) {
+            const doc = await Users.findOne({ [provider]: providerId }).lean();
             return doc ? user(doc) : null;
         },
         async usersByIds(ids) { return (await Users.find({ _id: { $in: ids } }).lean()).map(user); },
